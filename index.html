@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page: #1b1e22;
+    --body: #d8dbd3;
+    --body-edge: #b9bdb3;
+    --lcd: #b8c6a2;
+    --lcd-ink: #1d2918;
+    --key: #f4f5f1;
+    --key-edge: #a9ada3;
+    --op: #3b4048;
+    --op-edge: #1f2328;
+    --clear: #c9473a;
+    --clear-edge: #8a2d24;
+    --equals: #ff7a1a;
+    --equals-edge: #b3510a;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: var(--page);
+    font-family: "Space Mono", ui-monospace, Consolas, monospace;
+  }
+  .calc {
+    width: 100%;
+    max-width: 340px;
+    padding: 1.25rem;
+    background: var(--body);
+    border-radius: 22px;
+    box-shadow: 0 0 0 2px var(--body-edge), 0 24px 40px rgba(0, 0, 0, 0.55);
+  }
+  .lcd {
+    height: 112px;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1.1rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: flex-end;
+    background: var(--lcd);
+    color: var(--lcd-ink);
+    border-radius: 10px;
+    box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+  }
+  .expr { min-height: 1.2em; font-size: 0.9rem; opacity: 0.65; }
+  .out { font-size: 2.4rem; font-weight: 700; line-height: 1; white-space: nowrap; }
+  .out.sm { font-size: 1.8rem; }
+  .out.xs { font-size: 1.3rem; }
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.65rem; }
+  button {
+    height: 58px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--key);
+    color: #1b1e22;
+    font: inherit;
+    font-size: 1.3rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 0 var(--key-edge);
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--key-edge); }
+  button:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+  .op { background: var(--op); color: #fff; box-shadow: 0 4px 0 var(--op-edge); }
+  .op:active { box-shadow: 0 1px 0 var(--op-edge); }
+  .clear { background: var(--clear); color: #fff; box-shadow: 0 4px 0 var(--clear-edge); }
+  .clear:active { box-shadow: 0 1px 0 var(--clear-edge); }
+  .equals { background: var(--equals); color: #fff; box-shadow: 0 4px 0 var(--equals-edge); }
+  .equals:active { box-shadow: 0 1px 0 var(--equals-edge); }
+  @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+</style>
+</head>
+<body>
+  <main class="calc" aria-label="Calculator">
+    <div class="lcd" aria-live="polite">
+      <div class="expr" id="expr"></div>
+      <div class="out" id="out">0</div>
+    </div>
+    <div class="keys" id="keys">
+      <button class="clear" data-k="clear" aria-label="Clear">C</button>
+      <button class="op" data-k="back" aria-label="Backspace">⌫</button>
+      <button class="op" data-k="percent" aria-label="Percent">%</button>
+      <button class="op" data-k="÷" aria-label="Divide">÷</button>
+
+      <button data-k="7">7</button>
+      <button data-k="8">8</button>
+      <button data-k="9">9</button>
+      <button class="op" data-k="×" aria-label="Multiply">×</button>
+
+      <button data-k="4">4</button>
+      <button data-k="5">5</button>
+      <button data-k="6">6</button>
+      <button class="op" data-k="−" aria-label="Subtract">−</button>
+
+      <button data-k="1">1</button>
+      <button data-k="2">2</button>
+      <button data-k="3">3</button>
+      <button class="op" data-k="+" aria-label="Add">+</button>
+
+      <button class="op" data-k="neg" aria-label="Change sign">±</button>
+      <button data-k="0">0</button>
+      <button data-k=".">.</button>
+      <button class="equals" data-k="equals" aria-label="Equals">=</button>
+    </div>
+  </main>
+
+<script>
+  const outEl = document.getElementById("out");
+  const exprEl = document.getElementById("expr");
+
+  let cur = "0";      // number being typed (as text)
+  let prev = null;    // stored left-hand number
+  let op = null;      // pending operator symbol
+  let fresh = false;  // next digit starts a new number
+
+  const fmt = (n) => (Number.isFinite(n) ? String(parseFloat(n.toPrecision(12))) : "Error");
+
+  function calc(a, o, b) {
+    switch (o) {
+      case "+": return a + b;
+      case "−": return a - b;
+      case "×": return a * b;
+      case "÷": return b === 0 ? NaN : a / b;
+    }
+  }
+
+  function render() {
+    outEl.textContent = cur;
+    outEl.className = "out" + (cur.length > 14 ? " xs" : cur.length > 9 ? " sm" : "");
+    exprEl.textContent = op ? `${fmt(prev)} ${op}` : exprEl.textContent;
+  }
+
+  function reset() { cur = "0"; prev = null; op = null; fresh = false; exprEl.textContent = ""; }
+
+  function digit(d) {
+    if (cur === "Error") reset();
+    if (fresh) { cur = "0"; fresh = false; }
+    if (d === ".") { if (!cur.includes(".")) cur += "."; }
+    else if (cur === "0") cur = d;
+    else if (cur === "-0") cur = "-" + d;
+    else if (cur.replace(/[-.]/g, "").length < 12) cur += d;
+    render();
+  }
+
+  function operator(o) {
+    if (cur === "Error") return;
+    if (op && fresh) { op = o; render(); return; }          // just swap operator
+    if (op) {                                               // chain: 2 + 3 +
+      const res = calc(prev, op, parseFloat(cur));
+      if (!Number.isFinite(res)) { reset(); cur = "Error"; render(); return; }
+      prev = res;
+    } else {
+      prev = parseFloat(cur);
+    }
+    op = o; fresh = true;
+    cur = fmt(prev);
+    render();
+  }
+
+  function equals() {
+    if (!op || cur === "Error") return;
+    const b = parseFloat(cur);
+    const res = calc(prev, op, b);
+    const line = `${fmt(prev)} ${op} ${fmt(b)} =`;
+    prev = null; op = null; fresh = true;
+    cur = fmt(res);
+    exprEl.textContent = Number.isFinite(res) ? line : "";
+    render();
+  }
+
+  function action(k) {
+    if (cur === "Error" && k !== "clear") reset();
+    if (k === "clear") { reset(); render(); }
+    else if (k === "back") {
+      if (fresh) return;
+      cur = cur.length > 1 && !(cur.length === 2 && cur[0] === "-") ? cur.slice(0, -1) : "0";
+      render();
+    }
+    else if (k === "neg") { if (cur !== "0") cur = cur[0] === "-" ? cur.slice(1) : "-" + cur; render(); }
+    else if (k === "percent") { cur = fmt(parseFloat(cur) / 100); fresh = true; render(); }
+    else if (k === "equals") equals();
+    else if ("+−×÷".includes(k)) operator(k);
+    else digit(k);
+  }
+
+  document.getElementById("keys").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b) action(b.dataset.k);
+  });
+
+  const keyMap = { "+": "+", "-": "−", "*": "×", "x": "×", "/": "÷", "Enter": "equals", "=": "equals",
+                   "Backspace": "back", "Escape": "clear", "c": "clear", "C": "clear", "%": "percent" };
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^[0-9.]$/.test(e.key)) { action(e.key); e.preventDefault(); }
+    else if (keyMap[e.key]) { action(keyMap[e.key]); e.preventDefault(); }
+  });
+</script>
+</body>
+</html>
